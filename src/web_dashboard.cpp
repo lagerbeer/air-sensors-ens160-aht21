@@ -103,6 +103,7 @@ static const char PAGE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
   <div class="chart-card">
     <div class="chart-header">
       <span id="chartTitle">Temperature</span>
+      <span id="chartBadge" class="badge warn" style="display:none;">not updating</span>
       <div class="metric-btns">
         <button class="metric-btn active" data-metric="temp">Temp</button>
         <button class="metric-btn" data-metric="hum">Humidity</button>
@@ -115,11 +116,11 @@ static const char PAGE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
   </div>
 
   <div class="chart-card">
-    <div class="chart-header"><span>Event Log</span></div>
+    <div class="chart-header"><span>Event Log</span><span id="logBadge" class="badge warn" style="display:none;">not updating</span></div>
     <div id="log" class="log"></div>
   </div>
 
-  <div class="status">Uptime: <span id="uptime">--</span>s &middot; Wi-Fi RSSI: <span id="rssi">--</span> dBm &middot; ENS160: <span id="sstatus">--</span> &middot; AHT21: <span id="astatus">--</span></div>
+  <div class="status">Uptime: <span id="uptime">--</span>s &middot; Wi-Fi RSSI: <span id="rssi">--</span> dBm &middot; Free heap: <span id="heap">--</span> bytes &middot; ENS160: <span id="sstatus">--</span> &middot; AHT21: <span id="astatus">--</span></div>
 <script>
 function comfortText(dp) {
   if (dp < 10) return 'Dry';
@@ -158,6 +159,7 @@ async function refresh() {
     document.getElementById('aqi').textContent = d.aqi_text + ' (' + d.aqi + ')';
     document.getElementById('uptime').textContent = d.uptime;
     document.getElementById('rssi').textContent = d.rssi;
+    document.getElementById('heap').textContent = d.free_heap;
     document.getElementById('sstatus').textContent = d.ens160_status;
     document.getElementById('astatus').textContent = d.aht_status;
 
@@ -189,13 +191,18 @@ setInterval(refresh, 3000);
 async function loadLog() {
   try {
     const r = await fetch('/log');
+    if (!r.ok) throw new Error('http ' + r.status);
     const entries = await r.json();
     const el = document.getElementById('log');
     el.innerHTML = entries.slice().reverse().map(e => {
       const time = e.t > 0 ? new Date(e.t * 1000).toLocaleTimeString() : ('+' + e.up + 's');
       return '<div class="log-row"><span class="log-time">' + time + '</span><span class="log-' + e.level + '">' + e.msg + '</span></div>';
     }).join('');
-  } catch (e) { /* keep showing last known log */ }
+    document.getElementById('logBadge').style.display = 'none';
+  } catch (e) {
+    // keep showing the last known log, but flag that it's stale instead of silently freezing
+    document.getElementById('logBadge').style.display = 'inline-block';
+  }
 }
 loadLog();
 setInterval(loadLog, 15000);
@@ -236,11 +243,16 @@ function updateMinMax() {
 async function loadHistory() {
   try {
     const r = await fetch('/history');
+    if (!r.ok) throw new Error('http ' + r.status);
     historyData = await r.json();
     computeTrendBaselines();
     updateMinMax();
     drawChart();
-  } catch (e) { /* keep showing last known chart */ }
+    document.getElementById('chartBadge').style.display = 'none';
+  } catch (e) {
+    // keep showing the last known chart, but flag that it's stale instead of silently freezing
+    document.getElementById('chartBadge').style.display = 'inline-block';
+  }
 }
 
 function drawChart() {
@@ -352,6 +364,7 @@ static void handleData() {
   doc["aht_status"] = g_sensorData.ahtOk ? "ok" : "not found";
   doc["uptime"] = millis() / 1000;
   doc["rssi"] = WiFi.RSSI();
+  doc["free_heap"] = ESP.getFreeHeap();
 
   String out;
   serializeJson(doc, out);
@@ -375,6 +388,7 @@ static void handleHistory() {
   }
 
   String out;
+  out.reserve(n * 80 + 16);  // one upfront allocation instead of many reallocs, to limit heap fragmentation over long uptime
   serializeJson(doc, out);
   server.send(200, "application/json", out);
 }
@@ -402,6 +416,7 @@ static void handleLog() {
   }
 
   String out;
+  out.reserve(n * 110 + 16);
   serializeJson(doc, out);
   server.send(200, "application/json", out);
 }
