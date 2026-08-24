@@ -32,21 +32,44 @@ static const char PAGE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
   :root { color-scheme: light dark; }
   body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; background:#0f172a; color:#e2e8f0; margin:0; padding:24px; }
   h1 { font-size: 1.4rem; margin-bottom: 4px; }
-  .sub { color:#94a3b8; margin-bottom:24px; font-size:0.85rem; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:16px; max-width:900px; }
-  .card { background:#1e293b; border-radius:12px; padding:18px; box-shadow:0 1px 3px rgba(0,0,0,.3); }
-  .card .label { color:#94a3b8; font-size:0.8rem; text-transform:uppercase; letter-spacing:.05em; }
-  .card .value { font-size:2rem; font-weight:600; margin-top:6px; }
-  .card .unit { font-size:1rem; color:#94a3b8; margin-left:4px; }
-  .card .minmax { font-size:0.72rem; color:#64748b; margin-top:6px; }
-  .trend { font-size:1rem; margin-left:6px; }
+  .sub { color:#94a3b8; margin-bottom:16px; font-size:0.85rem; }
+  .trend { font-size:0.9rem; margin-left:4px; }
   .trend.up { color:#f87171; }
   .trend.down { color:#60a5fa; }
   .trend.flat { color:#64748b; }
+  .minmax { font-size:0.68rem; color:#64748b; margin-top:2px; }
   .status { margin-top:24px; font-size:0.8rem; color:#64748b; }
   .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.75rem; margin-left:8px; }
   .ok { background:#166534; color:#bbf7d0; }
   .warn { background:#854d0e; color:#fef08a; }
+
+  .device-panel { background:#000; border:1px solid #1f2937; border-radius:22px; padding:20px 26px 22px; max-width:900px; }
+  .device-header { display:flex; justify-content:flex-end; min-height:20px; }
+  .gauge-row { display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; }
+  .side-stat { display:flex; flex-direction:column; align-items:center; gap:2px; min-width:88px; }
+  .side-value { font-size:1.7rem; font-weight:600; margin-top:4px; }
+  .side-unit { font-size:0.9rem; color:#94a3b8; margin-left:2px; }
+  .side-label { font-size:0.68rem; color:#64748b; text-transform:uppercase; letter-spacing:.05em; margin-top:2px; }
+  .gauge-wrap { position:relative; width:260px; max-width:60vw; }
+  .gauge-svg { width:100%; display:block; }
+  .gauge-center { position:absolute; left:0; right:0; top:56%; text-align:center; }
+  .gauge-label { font-size:0.72rem; color:#94a3b8; text-transform:uppercase; letter-spacing:.1em; }
+  .gauge-value { font-size:2.4rem; font-weight:700; line-height:1; }
+  .gauge-sub { font-size:0.82rem; color:#94a3b8; margin-top:2px; }
+  .reading-row { display:flex; gap:20px; margin-top:22px; flex-wrap:wrap; }
+  .reading-col { flex:1; min-width:220px; }
+  .reading-value { font-size:2.1rem; font-weight:700; }
+  .reading-unit { font-size:0.95rem; color:#94a3b8; margin-left:4px; }
+  .reading-label { font-size:0.72rem; color:#94a3b8; text-transform:uppercase; letter-spacing:.05em; margin:2px 0 8px; }
+  .severity-bar { display:flex; gap:4px; }
+  .seg { flex:1; text-align:center; font-size:0.62rem; padding:5px 2px; border-radius:5px; color:#0f172a; font-weight:700; opacity:0.4; transition:opacity .2s, transform .2s; }
+  .seg.active { opacity:1; box-shadow:0 0 0 2px #fff inset; transform:translateY(-2px); }
+  .seg.good { background:#22c55e; }
+  .seg.slight { background:#eab308; }
+  .seg.moderate { background:#f97316; }
+  .seg.serious { background:#ef4444; }
+  .dew-row { margin-top:18px; text-align:center; font-size:0.82rem; color:#94a3b8; }
+  .dew-row .dew-value { color:#e2e8f0; font-weight:600; }
   .chart-card { background:#1e293b; border-radius:12px; padding:18px; margin-top:24px; max-width:900px; }
   .chart-header { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; margin-bottom:12px; font-size:0.85rem; color:#cbd5e1; }
   .metric-btns { display:flex; gap:6px; flex-wrap:wrap; }
@@ -63,41 +86,76 @@ static const char PAGE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 </head>
 <body>
   <h1>Air Quality Sensor</h1>
-  <div class="sub">ENS160 + AHT21 &middot; ESP32-C3
-    <span id="conn" class="badge warn">connecting&hellip;</span>
-    <span id="warmup" class="badge warn" style="display:none;">ENS160 warming up</span>
-  </div>
-  <div class="grid">
-    <div class="card">
-      <div class="label">Temperature</div>
-      <div class="value"><span id="temp">--</span><span class="unit">&deg;C</span><span id="temp-trend" class="trend"></span></div>
-      <div class="minmax" id="temp-minmax">Min -- &middot; Max --</div>
+  <div class="sub">ENS160 + AHT21 &middot; ESP32-C3</div>
+
+  <div class="device-panel">
+    <div class="device-header">
+      <span id="conn" class="badge warn">connecting&hellip;</span>
+      <span id="warmup" class="badge warn" style="display:none;">ENS160 warming up</span>
     </div>
-    <div class="card">
-      <div class="label">Humidity</div>
-      <div class="value"><span id="hum">--</span><span class="unit">%</span><span id="hum-trend" class="trend"></span></div>
-      <div class="minmax" id="hum-minmax">Min -- &middot; Max --</div>
+
+    <div class="gauge-row">
+      <div class="side-stat">
+        <svg viewBox="0 0 24 24" width="22" height="22"><rect x="10" y="3" width="4" height="12" rx="2" fill="none" stroke="#4ade80" stroke-width="2"/><circle cx="12" cy="18" r="4" fill="#4ade80"/></svg>
+        <div class="side-value"><span id="temp">--</span><span class="side-unit">&deg;C</span><span id="temp-trend" class="trend"></span></div>
+        <div class="side-label">Temperature</div>
+        <div class="minmax" id="temp-minmax">Min -- &middot; Max --</div>
+      </div>
+
+      <div class="gauge-wrap">
+        <svg class="gauge-svg" viewBox="0 0 200 115">
+          <defs>
+            <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#22c55e"/>
+              <stop offset="25%" stop-color="#84cc16"/>
+              <stop offset="50%" stop-color="#eab308"/>
+              <stop offset="75%" stop-color="#f97316"/>
+              <stop offset="100%" stop-color="#ef4444"/>
+            </linearGradient>
+          </defs>
+          <path d="M 14 100 A 86 86 0 1 1 186 100" fill="none" stroke="url(#gaugeGrad)" stroke-width="15" stroke-linecap="round"/>
+          <circle id="gaugeMarker" cx="14" cy="100" r="7" fill="#fff" stroke="#0f172a" stroke-width="2"/>
+        </svg>
+        <div class="gauge-center">
+          <div class="gauge-label">AQI</div>
+          <div class="gauge-value"><span id="aqi">--</span><span id="aqi-trend" class="trend"></span></div>
+          <div class="gauge-sub" id="aqiText">--</div>
+        </div>
+      </div>
+
+      <div class="side-stat">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3 C 8 9, 5 12, 5 16 a7 7 0 0 0 14 0 C 19 12, 16 9, 12 3 Z" fill="#38bdf8"/></svg>
+        <div class="side-value"><span id="hum">--</span><span class="side-unit">%</span><span id="hum-trend" class="trend"></span></div>
+        <div class="side-label">Humidity</div>
+        <div class="minmax" id="hum-minmax">Min -- &middot; Max --</div>
+      </div>
     </div>
-    <div class="card">
-      <div class="label">eCO2</div>
-      <div class="value"><span id="eco2">--</span><span class="unit">ppm</span><span id="eco2-trend" class="trend"></span></div>
-      <div class="minmax" id="eco2-minmax">Min -- &middot; Max --</div>
+
+    <div class="reading-row">
+      <div class="reading-col">
+        <div class="reading-value"><span id="eco2">--</span><span class="reading-unit">ppm</span><span id="eco2-trend" class="trend"></span></div>
+        <div class="reading-label">eCO2 &middot; <span class="minmax" id="eco2-minmax" style="display:inline;margin:0;">Min -- &middot; Max --</span></div>
+        <div class="severity-bar" id="eco2Bar">
+          <div class="seg good">Good</div>
+          <div class="seg slight">Slight</div>
+          <div class="seg moderate">Moderate</div>
+          <div class="seg serious">Serious</div>
+        </div>
+      </div>
+      <div class="reading-col">
+        <div class="reading-value"><span id="tvoc">--</span><span class="reading-unit">ppb</span><span id="tvoc-trend" class="trend"></span></div>
+        <div class="reading-label">TVOC &middot; <span class="minmax" id="tvoc-minmax" style="display:inline;margin:0;">Min -- &middot; Max --</span></div>
+        <div class="severity-bar" id="tvocBar">
+          <div class="seg good">Good</div>
+          <div class="seg slight">Slight</div>
+          <div class="seg moderate">Moderate</div>
+          <div class="seg serious">Serious</div>
+        </div>
+      </div>
     </div>
-    <div class="card">
-      <div class="label">TVOC</div>
-      <div class="value"><span id="tvoc">--</span><span class="unit">ppb</span><span id="tvoc-trend" class="trend"></span></div>
-      <div class="minmax" id="tvoc-minmax">Min -- &middot; Max --</div>
-    </div>
-    <div class="card">
-      <div class="label">Air Quality</div>
-      <div class="value"><span id="aqi">--</span><span id="aqi-trend" class="trend"></span></div>
-      <div class="minmax" id="aqi-minmax">Min -- &middot; Max --</div>
-    </div>
-    <div class="card">
-      <div class="label">Dew Point</div>
-      <div class="value"><span id="dew">--</span><span class="unit">&deg;C</span></div>
-      <div class="minmax" id="comfort">--</div>
-    </div>
+
+    <div class="dew-row">Dew Point <span class="dew-value" id="dew">--</span>&deg;C &middot; <span id="comfort">--</span></div>
+    <div class="minmax" id="aqi-minmax" style="display:none;">Min -- &middot; Max --</div>
   </div>
 
   <div class="chart-card">
@@ -148,6 +206,28 @@ function trendArrow(key, current, deadband) {
   else { el.textContent = '▼'; el.className = 'trend down'; }
 }
 
+const eco2Bands = [{ max: 800, label: 'good' }, { max: 1000, label: 'slight' }, { max: 1500, label: 'moderate' }, { max: Infinity, label: 'serious' }];
+const tvocBands = [{ max: 150, label: 'good' }, { max: 500, label: 'slight' }, { max: 1500, label: 'moderate' }, { max: Infinity, label: 'serious' }];
+
+function updateSeverityBar(prefix, value, bands) {
+  const bar = document.getElementById(prefix + 'Bar');
+  if (!bar) return;
+  let idx = bands.findIndex(b => value <= b.max);
+  if (idx < 0) idx = bands.length - 1;
+  Array.from(bar.children).forEach((seg, i) => seg.classList.toggle('active', i === idx));
+}
+
+function updateGauge(aqi) {
+  const clamped = Math.max(1, Math.min(5, aqi || 1));
+  const angleRad = (180 - (clamped - 1) / 4 * 180) * Math.PI / 180;
+  const cx = 100, cy = 100, r = 86;
+  const marker = document.getElementById('gaugeMarker');
+  if (marker) {
+    marker.setAttribute('cx', cx + r * Math.cos(angleRad));
+    marker.setAttribute('cy', cy - r * Math.sin(angleRad));
+  }
+}
+
 async function refresh() {
   try {
     const r = await fetch('/data');
@@ -156,7 +236,11 @@ async function refresh() {
     document.getElementById('hum').textContent = d.humidity.toFixed(1);
     document.getElementById('eco2').textContent = d.eco2;
     document.getElementById('tvoc').textContent = d.tvoc;
-    document.getElementById('aqi').textContent = d.aqi_text + ' (' + d.aqi + ')';
+    document.getElementById('aqi').textContent = d.aqi;
+    document.getElementById('aqiText').textContent = d.aqi_text;
+    updateGauge(d.aqi);
+    updateSeverityBar('eco2', d.eco2, eco2Bands);
+    updateSeverityBar('tvoc', d.tvoc, tvocBands);
     document.getElementById('uptime').textContent = d.uptime;
     document.getElementById('rssi').textContent = d.rssi;
     document.getElementById('heap').textContent = d.free_heap;
