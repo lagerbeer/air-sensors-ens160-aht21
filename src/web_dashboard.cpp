@@ -267,7 +267,9 @@ function drawChart() {
   const cfg = metricConfig[currentMetric];
   document.getElementById('chartTitle').textContent = cfg.label + (cfg.unit ? ' (' + cfg.unit + ')' : '');
 
-  const points = historyData.filter(p => p.t > 0 && p[currentMetric] !== null && p[currentMetric] !== undefined);
+  const points = historyData
+    .filter(p => p.t > 0 && p[currentMetric] !== null && p[currentMetric] !== undefined)
+    .sort((a, b) => a.t - b.t);
   if (points.length < 2) {
     ctx.fillStyle = '#64748b';
     ctx.font = '13px sans-serif';
@@ -305,6 +307,11 @@ function drawChart() {
     ctx.fillText(label, Math.min(Math.max(x - 18, marginL), w - marginR - 36), h - 6);
   });
 
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(marginL, marginT, plotW, plotH);
+  ctx.clip();  // a stray/outlier point can never visually escape the plot box
+
   ctx.beginPath();
   points.forEach((p, i) => {
     const x = xFor(p.t), y = yFor(p[currentMetric]);
@@ -318,6 +325,7 @@ function drawChart() {
   ctx.closePath();
   ctx.fillStyle = cfg.color + '33';
   ctx.fill();
+  ctx.restore();
 }
 
 document.querySelectorAll('.metric-btn').forEach(btn => {

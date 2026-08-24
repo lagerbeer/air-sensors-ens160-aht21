@@ -60,9 +60,18 @@ void sensors_update() {
   if (g_sensorData.ahtOk) {
     sensors_event_t humidityEvent, tempEvent;
     if (aht.getEvent(&humidityEvent, &tempEvent)) {
-      g_sensorData.temperature = tempEvent.temperature;
-      g_sensorData.humidity = humidityEvent.relative_humidity;
-      g_sensorData.dewPoint = computeDewPoint(g_sensorData.temperature, g_sensorData.humidity);
+      float t = tempEvent.temperature;
+      float h = humidityEvent.relative_humidity;
+      // AHT21's documented range is -40..85 C, 0..100% RH. Anything outside
+      // that is a bad I2C read (bus noise), not a real reading - drop it
+      // rather than let a garbage spike into the live value/history/MQTT.
+      if (t >= -40.0f && t <= 85.0f && h >= 0.0f && h <= 100.0f) {
+        g_sensorData.temperature = t;
+        g_sensorData.humidity = h;
+        g_sensorData.dewPoint = computeDewPoint(t, h);
+      } else {
+        eventlog_add(LogLevel::LOG_WARN, "AHT21 reading out of range, discarded");
+      }
     }
   }
 
