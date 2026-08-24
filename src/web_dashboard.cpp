@@ -44,7 +44,8 @@ static const char PAGE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
   .warn { background:#854d0e; color:#fef08a; }
 
   .device-panel { background:#000; border:1px solid #1f2937; border-radius:22px; padding:20px 26px 22px; max-width:900px; }
-  .device-header { display:flex; justify-content:flex-end; min-height:20px; }
+  .device-header { display:flex; justify-content:space-between; align-items:center; min-height:20px; }
+  .unit-toggle { display:flex; gap:4px; }
   .gauge-row { display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; }
   .side-stat { display:flex; flex-direction:column; align-items:center; gap:2px; min-width:88px; }
   .side-value { font-size:1.7rem; font-weight:600; margin-top:4px; }
@@ -90,14 +91,20 @@ static const char PAGE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 
   <div class="device-panel">
     <div class="device-header">
-      <span id="conn" class="badge warn">connecting&hellip;</span>
-      <span id="warmup" class="badge warn" style="display:none;">ENS160 warming up</span>
+      <div class="unit-toggle" id="unitToggle">
+        <button class="metric-btn active" data-unit="C">&deg;C</button>
+        <button class="metric-btn" data-unit="F">&deg;F</button>
+      </div>
+      <div>
+        <span id="conn" class="badge warn">connecting&hellip;</span>
+        <span id="warmup" class="badge warn" style="display:none;">ENS160 warming up</span>
+      </div>
     </div>
 
     <div class="gauge-row">
       <div class="side-stat">
         <svg viewBox="0 0 24 24" width="22" height="22"><rect x="10" y="3" width="4" height="12" rx="2" fill="none" stroke="#4ade80" stroke-width="2"/><circle cx="12" cy="18" r="4" fill="#4ade80"/></svg>
-        <div class="side-value"><span id="temp">--</span><span class="side-unit">&deg;C</span><span id="temp-trend" class="trend"></span></div>
+        <div class="side-value"><span id="temp">--</span><span class="side-unit temp-unit-label">&deg;C</span><span id="temp-trend" class="trend"></span></div>
         <div class="side-label">Temperature</div>
         <div class="minmax" id="temp-minmax">Min -- &middot; Max --</div>
       </div>
@@ -154,7 +161,7 @@ static const char PAGE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       </div>
     </div>
 
-    <div class="dew-row">Dew Point <span class="dew-value" id="dew">--</span>&deg;C &middot; <span id="comfort">--</span></div>
+    <div class="dew-row">Dew Point <span class="dew-value" id="dew">--</span><span class="temp-unit-label">&deg;C</span> &middot; <span id="comfort">--</span></div>
     <div class="minmax" id="aqi-minmax" style="display:none;">Min -- &middot; Max --</div>
   </div>
 
@@ -190,6 +197,36 @@ function comfortText(dp) {
   if (dp < 26) return 'Very humid';
   return 'Oppressive';
 }
+
+let tempUnit = 'C';
+try { tempUnit = localStorage.getItem('tempUnit') || 'C'; } catch (e) { /* ignore */ }
+
+function cToF(c) { return c * 9 / 5 + 32; }
+function tempUnitLabel() { return tempUnit === 'F' ? '°F' : '°C'; }
+function fmtTemp(c) { return (tempUnit === 'F' ? cToF(c) : c).toFixed(1); }
+
+let lastData = null;
+function applyTempUnit() {
+  document.querySelectorAll('.temp-unit-label').forEach(el => el.textContent = tempUnitLabel());
+  if (lastData) {
+    document.getElementById('temp').textContent = fmtTemp(lastData.temperature);
+    const dp = lastData.dew_point;
+    document.getElementById('dew').textContent = isFinite(dp) ? fmtTemp(dp) : '--';
+  }
+  updateMinMax();
+  if (currentMetric === 'temp') drawChart();
+}
+document.querySelectorAll('.temp-unit-label').forEach(el => el.textContent = tempUnitLabel());
+
+document.querySelectorAll('#unitToggle .metric-btn').forEach(btn => {
+  if (btn.dataset.unit === tempUnit) btn.classList.add('active'); else btn.classList.remove('active');
+  btn.addEventListener('click', () => {
+    tempUnit = btn.dataset.unit;
+    try { localStorage.setItem('tempUnit', tempUnit); } catch (e) { /* ignore */ }
+    document.querySelectorAll('#unitToggle .metric-btn').forEach(b => b.classList.toggle('active', b === btn));
+    applyTempUnit();
+  });
+});
 
 let trendBaseline = {};
 function trendArrow(key, current, deadband) {
@@ -232,7 +269,8 @@ async function refresh() {
   try {
     const r = await fetch('/data');
     const d = await r.json();
-    document.getElementById('temp').textContent = d.temperature.toFixed(1);
+    lastData = d;
+    document.getElementById('temp').textContent = fmtTemp(d.temperature);
     document.getElementById('hum').textContent = d.humidity.toFixed(1);
     document.getElementById('eco2').textContent = d.eco2;
     document.getElementById('tvoc').textContent = d.tvoc;
@@ -248,7 +286,7 @@ async function refresh() {
     document.getElementById('astatus').textContent = d.aht_status;
 
     const dp = d.dew_point;
-    document.getElementById('dew').textContent = isFinite(dp) ? dp.toFixed(1) : '--';
+    document.getElementById('dew').textContent = isFinite(dp) ? fmtTemp(dp) : '--';
     document.getElementById('comfort').textContent = isFinite(dp) ? comfortText(dp) : '--';
 
     trendArrow('temp', d.temperature, 0.2);
@@ -318,7 +356,8 @@ function updateMinMax() {
     if (!el) return;
     const vals = historyData.map(p => p[key]).filter(v => v !== null && v !== undefined);
     if (!vals.length) { el.textContent = 'Min -- · Max --'; return; }
-    const mn = Math.min(...vals), mx = Math.max(...vals);
+    let mn = Math.min(...vals), mx = Math.max(...vals);
+    if (key === 'temp' && tempUnit === 'F') { mn = cToF(mn); mx = cToF(mx); }
     const fmt = v => (key === 'temp' || key === 'hum') ? v.toFixed(1) : Math.round(v);
     el.textContent = 'Min ' + fmt(mn) + ' · Max ' + fmt(mx);
   });
@@ -349,7 +388,10 @@ function drawChart() {
   ctx.clearRect(0, 0, w, h);
 
   const cfg = metricConfig[currentMetric];
-  document.getElementById('chartTitle').textContent = cfg.label + (cfg.unit ? ' (' + cfg.unit + ')' : '');
+  const isTemp = currentMetric === 'temp';
+  const unitLabel = isTemp ? tempUnitLabel() : cfg.unit;
+  document.getElementById('chartTitle').textContent = cfg.label + (unitLabel ? ' (' + unitLabel + ')' : '');
+  const getVal = p => isTemp && tempUnit === 'F' ? cToF(p[currentMetric]) : p[currentMetric];
 
   const points = historyData
     .filter(p => p.t > 1700000000 && p[currentMetric] !== null && p[currentMetric] !== undefined)
@@ -361,7 +403,7 @@ function drawChart() {
     return;
   }
 
-  const values = points.map(p => p[currentMetric]);
+  const values = points.map(getVal);
   let min = Math.min(...values), max = Math.max(...values);
   if (min === max) { min -= 1; max += 1; }
   const pad = (max - min) * 0.1;
@@ -398,7 +440,7 @@ function drawChart() {
 
   ctx.beginPath();
   points.forEach((p, i) => {
-    const x = xFor(p.t), y = yFor(p[currentMetric]);
+    const x = xFor(p.t), y = yFor(getVal(p));
     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.strokeStyle = cfg.color;
