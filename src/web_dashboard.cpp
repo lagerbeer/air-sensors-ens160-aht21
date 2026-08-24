@@ -195,7 +195,7 @@ async function loadLog() {
     const entries = await r.json();
     const el = document.getElementById('log');
     el.innerHTML = entries.slice().reverse().map(e => {
-      const time = e.t > 0 ? new Date(e.t * 1000).toLocaleTimeString() : ('+' + e.up + 's');
+      const time = e.t > 1700000000 ? new Date(e.t * 1000).toLocaleTimeString() : ('+' + e.up + 's');
       return '<div class="log-row"><span class="log-time">' + time + '</span><span class="log-' + e.level + '">' + e.msg + '</span></div>';
     }).join('');
     document.getElementById('logBadge').style.display = 'none';
@@ -268,7 +268,7 @@ function drawChart() {
   document.getElementById('chartTitle').textContent = cfg.label + (cfg.unit ? ' (' + cfg.unit + ')' : '');
 
   const points = historyData
-    .filter(p => p.t > 0 && p[currentMetric] !== null && p[currentMetric] !== undefined)
+    .filter(p => p.t > 1700000000 && p[currentMetric] !== null && p[currentMetric] !== undefined)
     .sort((a, b) => a.t - b.t);
   if (points.length < 2) {
     ctx.fillStyle = '#64748b';

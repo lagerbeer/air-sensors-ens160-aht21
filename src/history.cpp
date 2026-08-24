@@ -19,11 +19,19 @@ void history_begin() {
 
 void history_update() {
   if (pushedOnce && millis() - lastPush < HISTORY_INTERVAL_MS) return;
+
+  uint32_t now = (uint32_t)time(nullptr);
+  if (now < NTP_SANE_EPOCH) {
+    // NTP hasn't finished syncing yet - wait rather than store a point with
+    // a bogus near-zero timestamp, which would wreck the chart's time axis.
+    return;
+  }
+
   pushedOnce = true;
   lastPush = millis();
 
   HistoryPoint p;
-  p.timestamp = (uint32_t)time(nullptr);
+  p.timestamp = now;
   p.temperature = g_sensorData.temperature;
   p.humidity = g_sensorData.humidity;
   p.eco2 = g_sensorData.eco2;

@@ -35,6 +35,10 @@
 // mDNS hostname - device reachable at http://<MDNS_HOSTNAME>.local
 #define MDNS_HOSTNAME "airsensor"
 
+// Epoch time below this is treated as "NTP hasn't synced yet" (2023-11-14).
+// Used to avoid recording history/log timestamps before the clock is real.
+#define NTP_SANE_EPOCH 1700000000UL
+
 // MQTT topics
 #define MQTT_TOPIC_PREFIX   "air_sensors"
 #define HA_DISCOVERY_PREFIX "homeassistant"
