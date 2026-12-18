@@ -79,3 +79,7 @@ is deliberate, to avoid wearing out flash with constant writes. The default
 history window is 24 hours (one point every 5 minutes); tune
 `HISTORY_INTERVAL_MS` / `HISTORY_SIZE` in `config.h` if you want a different
 resolution or window.
+
+## License
+
+[MIT](LICENSE) © 2026 lagerbeer
