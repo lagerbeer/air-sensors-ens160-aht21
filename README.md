@@ -6,6 +6,8 @@ history charts, and publishes readings to MQTT with **Home Assistant MQTT
 Discovery**, so the sensors show up automatically as one device in Home
 Assistant — no YAML required.
 
+![Air Quality Sensor dashboard: temperature, humidity, AQI gauge, eCO2 and TVOC with history chart and event log](docs/dashboard.png)
+
 ## Features
 
 - **Web dashboard** at `http://<device-ip>/` (or `http://airsensor.local/`)
